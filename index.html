@@ -20,6 +20,7 @@
   --field:light-dark(#2B3650,#1A2133); --on-field:#F3F4F0; --on-field-soft:#BCC5D8;
   --bg:light-dark(#F7F7F3,#14161B); --card:light-dark(#FFFFFF,#22262F); --well:light-dark(#F0F1EC,#1B1E25);
   --ink:light-dark(#20242C,#ECEBE5); --soft:light-dark(#585E69,#ABB0BA);
+  --band:light-dark(#DEE4F0,#2B3550); --band-soft:light-dark(#4B5468,#BCC5D8);
   --line:light-dark(#DADCD6,#343945); --rule:light-dark(#C9D3E3,#3A4356);
   --btn:light-dark(#2B3650,#C3CDE4); --on-btn:light-dark(#FFFFFF,#171C29);
   --stamp:light-dark(#B5382A,#EE8272);
@@ -79,23 +80,26 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .tabs::-webkit-scrollbar{display:none}
 .tab{flex:none;min-height:44px;min-width:44px;text-align:center;font-size:15px;color:var(--soft);border-bottom:3px solid transparent}
 .tab[aria-pressed=true]{color:var(--ink);font-weight:700;border-color:var(--stamp)}
-.bk{padding-top:22px}
+.bk{padding-bottom:26px}
 .bk.only{padding:0;border-bottom:1px solid var(--line)}
-.book{position:relative;display:block;width:100%;min-height:52px;padding:6px 0 9px;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overflow:hidden;border-bottom:1px solid var(--ink)}
-.only .book{border:0;padding:12px 0}
+.book{position:relative;display:block;width:calc(100% + 32px);margin:0 -16px;min-height:52px;padding:9px 16px 10px;background:var(--band);touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overflow:hidden}
+.only .book{background:none;padding:12px 16px}
+.only .book p{color:var(--soft)}
 .book::before{content:'';position:absolute;inset:0;background:var(--stamp);opacity:.16;transform:scaleX(0);transform-origin:left}
 .book.hold::before{transform:none;transition:transform .55s linear .15s}
-.book h2{font:600 18px/1.5 var(--mincho)}
-.book p{font-size:13px;color:var(--soft)}
+.book h2{font:600 19px/1.5 var(--mincho)}
+.book p{font-size:13px;color:var(--band-soft)}
 .warn{color:var(--stamp);font-weight:500}
-.note{display:block;width:100%;min-height:48px;padding:11px 0;border-bottom:1px solid var(--line)}
-.note h3{font:500 16px/1.6 var(--gothic)}
+.note{display:block;width:calc(100% - 14px);margin-left:14px;min-height:48px;padding:11px 0;border-bottom:1px solid var(--line)}
+.note h3{font:500 16px/1.6 var(--gothic);text-wrap:wrap}
+.note .kg{text-indent:-.5em}
+.note:last-child{border-bottom:0}
 .note.on h3{font-weight:700}
-.note p{white-space:pre-wrap;font-size:15px;line-height:1.8;padding:3px 0 5px;color:var(--ink)}
-.fill{margin:12px 0 4px}
+.note p{white-space:pre-wrap;font-size:15px;line-height:1.8;padding:3px 0 5px;color:var(--soft)}
+.fill{margin:14px 0 0 14px;width:calc(100% - 14px)}
 .empty{padding:56px 0;text-align:center;color:var(--soft)}
 .empty h2{font:600 21px/1.6 var(--mincho);color:var(--ink);margin-bottom:6px}
-.fab{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:4;display:flex;align-items:center;justify-content:center;gap:8px;min-width:190px;min-height:56px;padding:0 24px 0 18px;border-radius:28px;background:var(--btn);color:var(--on-btn);font-weight:700;font-size:17px;box-shadow:0 0 0 4px var(--bg),0 6px 18px rgb(0 0 0/.3)}
+.fabbar{position:fixed;inset:auto 0 0;z-index:4;background:var(--bg);border-top:1px solid var(--line);padding:8px 0 calc(8px + env(safe-area-inset-bottom,0px))}
 .sec{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:32px 0 8px}
 .sec h2{font:600 19px/1.5 var(--mincho)}
 .rows{border-top:1px solid var(--line)}
@@ -359,13 +363,13 @@ function listHtml() {
     if (!whole && !pts.length) return '';
     return `<section class="bk ${only ? 'only' : ''}" data-bk="${esc(e.id)}"><button type="button" class="book" data-a="go" data-v="${href('book', e)}" data-book="${esc(e.id)}"><h2>${esc(e.title)}</h2><p>${[e.genre && gName(e.genre), e.points.length ? `${e.points.length}件` : only && '<span class="warn">気づきなし</span>', hasDraft(e) && '<span class="warn">書きかけ</span>', md(e.date)].filter(Boolean).join('・')}</p></button>${only ? '' : pts.map(p => {
       const on = p.detail && ((mode === 'all') !== flip.has(p.id) || (words.length && !whole && !hit(p.phrase) && !flip.has(p.id)));
-      return `<button type="button" class="note ${on ? 'on' : ''}" data-a="open" data-id="${esc(p.id)}" ${p.detail ? `aria-expanded="${!!on}"` : ''}><h3>${esc(p.phrase)}</h3>${on ? `<p>${esc(p.detail)}</p>` : ''}</button>`; }).join('') + (e.points.length ? '' : `<button type="button" class="btn line fill" data-a="go" data-v="${href('add', e)}">気づきを入れる</button>`)}</section>`;
+      return `<button type="button" class="note ${on ? 'on' : ''}" data-a="open" data-id="${esc(p.id)}" ${p.detail ? `aria-expanded="${!!on}"` : ''}><h3${/^[「『（]/.test(p.phrase) ? ' class="kg"' : ''}>${esc(p.phrase)}</h3>${on ? `<p>${esc(p.detail)}</p>` : ''}</button>`; }).join('') + (e.points.length ? '' : `<button type="button" class="btn line fill" data-a="go" data-v="${href('add', e)}">気づきを入れる</button>`)}</section>`;
   }).join('');
   return out || `<div class="empty"><h2>見つかりません</h2><p>言葉かジャンルを変えてみてください。</p></div>`;
 }
 const tabsHtml = () => { const has = [...GENRES, ['', '未分類']].filter(([g]) => entries.some(e => e.genre === g)); if (genre !== 'all' && !has.some(([g]) => g === genre)) genre = 'all';
   return has.length > 1 ? [['all', '全て'], ...has].map(([g, n]) => `<button type="button" class="tab" data-a="genre" data-v="${g}" aria-pressed="${genre === g}">${n}</button>`).join('') : ''; };
-const viewList = () => frame(bar('気づきノート'), '').replace('<main></main>', '') + `${entries.length ? `<div class="tools"><div class="wrap"><div class="line1"><input type="search" id="q" value="${esc(q)}" placeholder="探す" aria-label="言葉で探す" enterkeyhint="search"><div class="seg" role="group" aria-label="見せ方">${[['book', '本'], ['phrase', 'フレーズ'], ['all', '解説']].map(([v, n]) => `<button type="button" data-a="mode" data-v="${v}" aria-pressed="${mode === v}">${n}</button>`).join('')}</div></div><div class="tabs" id="tabs">${tabsHtml()}</div></div></div>` : ''}<main><div class="wrap" id="list">${listHtml()}</div></main><button type="button" class="fab" data-a="go" data-v="new">${ic('plus')}記録する</button>`;
+const viewList = () => frame(bar('気づきノート'), '').replace('<main></main>', '') + `${entries.length ? `<div class="tools"><div class="wrap"><div class="line1"><input type="search" id="q" value="${esc(q)}" placeholder="探す" aria-label="言葉で探す" enterkeyhint="search"><div class="seg" role="group" aria-label="見せ方">${[['book', '本'], ['phrase', 'フレーズ'], ['all', '解説']].map(([v, n]) => `<button type="button" data-a="mode" data-v="${v}" aria-pressed="${mode === v}">${n}</button>`).join('')}</div></div><div class="tabs" id="tabs">${tabsHtml()}</div></div></div>` : ''}<main><div class="wrap" id="list">${listHtml()}</div></main><div class="fabbar"><div class="wrap"><button type="button" class="btn fab" data-a="go" data-v="new">${ic('plus')}記録する</button></div></div>`;
 /* 見せ方を変えても、いま読んでいる本を画面の同じ所に残す */
 let held0 = null; // 直前の切り替えで残した本。そのあと動かしていなければ、次もその本を残す
 function redrawList(keep) {
