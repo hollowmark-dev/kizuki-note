@@ -85,7 +85,7 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .try i svg{width:16px;height:16px;stroke-width:3;opacity:0}
 .try[aria-pressed=true] i svg{opacity:1}
 .enter{animation:in .22s ease-out}
-@keyframes in{from{transform:translateY(10px);opacity:0}}
+@keyframes in{from{transform:translateX(28px)}}
 .under{display:flex;justify-content:space-between;align-items:center;min-height:44px;margin-top:6px}
 
 /* 返却期限票 */
@@ -380,7 +380,7 @@ function viewToday() {
   let card;
   if (left.length) {
     const { p, e } = point(left[0]), show = revealed || !p.detail;
-    card = `<article class="icard enter"><div class="head"><span>${esc(e.title)}</span><span>${doneN + 1} / ${s.ids.length}</span></div><h2>${esc(p.phrase)}</h2>
+    card = `<article class="icard ${doneN ? 'enter' : ''}"><div class="head"><span>${esc(e.title)}</span><span>${doneN + 1} / ${s.ids.length}</span></div><h2>${esc(p.phrase)}</h2>
       ${show && p.detail ? `<p class="detail">${esc(p.detail)}</p>` : ''}
       <div class="foot">${show ? tryBtn(p) + `<div class="two"><button type="button" class="btn line ans" data-a="again" data-id="${esc(p.id)}">もう一度<small>明日また出す</small></button><button type="button" class="btn ans" data-a="ok" data-id="${esc(p.id)}">覚えた<small>次は ${md(plus(t, nextIvl(p)))}</small></button></div>` : `<button type="button" class="btn" data-a="reveal">解説を見る</button>`}</div></article>`;
   } else if (s.ids.length) {
