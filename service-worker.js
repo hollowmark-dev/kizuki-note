@@ -1,5 +1,5 @@
 // 画面（index.html）は通信できれば最新を取り、できなければ保存した版を出す。画像とフォントは保存した版を先に出す。
-const CACHE = 'kizuki-note-v3';
+const CACHE = 'kizuki-note-v4';
 const CORE = ['./', './index.html', './manifest.json', './icons/icon-32.png', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'];
 
 self.addEventListener('install', e => {
