@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>気づきノート</title>
 <meta name="claude:search" content="本や動画の要約を聴いて得た気づきを残し、1日3枚のカードで読み返す個人用のノート。気づきごとに次に読む日が決まり、読み終えた日は返却期限票のような表に判が押される。本棚、AIの回答の取り込み、やってみることの記録がある。">
-<link rel="manifest" href="manifest.json">
+<link rel="manifest" href="manifest.json?v=3">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <meta name="theme-color" content="#2B3650">
@@ -331,14 +331,55 @@ function parseAi(text) {
   }
   return out.filter(p => p.phrase && p.detail);
 }
-const prompt = e => `「${e.title}」という本${e.author ? `（著者: ${e.author}）` : ''}について、学べる重要なポイントを5つ、次の形式で書き出して。
+const prompt = e => `${ytId(e.url) ? `このYouTube動画の内容を見て、動画の中で話されている重要な学びを5つ、次の形式で書き出して。
+動画: ${isPending(e) ? '' : `「${e.title}」 `}${e.url}` : `「${e.title}」という本${e.author ? `（著者: ${e.author}）` : ''}について、学べる重要なポイントを5つ、次の形式で書き出して。`}
 
 キーフレーズ: （「〜する」「〜しない」のように動詞で言い切る。あとで見返したときに、それだけで何をするか分かる具体的な行動にする。「〜の技術」「〜という考え方」のような名詞で終わる形は使わない）
 解説: （2〜3文。なぜそうするのか、どんな場面で使うのかを具体的に書く）
 
 これを5回繰り返す。前置きやまとめは書かない。
 文体は「〜だ」「〜である」で言い切り、です・ます調は使わない。
-この本の内容を知らない場合は、推測で書かずに「この本は分からない」とだけ答えて。`;
+${ytId(e.url) ? '動画の内容を確認できない場合は、題名から推測して書かずに「この動画は分からない」とだけ答えて。' : 'この本の内容を知らない場合は、推測で書かずに「この本は分からない」とだけ答えて。'}`;
+
+/* ---- 共有で受け取る（YouTubeなどの「共有」から） ---- */
+function ytId(u) {
+  let x; try { x = new URL(u); } catch { return ''; }
+  const h = x.hostname.replace(/^(www|m|music)\./, ''), p = x.pathname.split('/');
+  const id = h === 'youtu.be' ? p[1] : /^youtube(-nocookie)?\.com$/.test(h) ? (p[1] === 'watch' ? x.searchParams.get('v') : ['shorts', 'live', 'embed'].includes(p[1]) ? p[2] : '') : '';
+  return /^[\w-]{11}$/.test(id || '') ? id : '';
+}
+const pendingTitle = id => `YouTubeの動画（${id}）`; // 題名がまだ取れていないときの仮の題名
+const isPending = e => { const id = ytId(e.url); return !!id && e.title === pendingTitle(id); };
+function parseShare(title, text, url) {
+  const URLS = /https?:\/\/[^\s「」<>"]+/g, all = [title, text, url].filter(Boolean).join('\n'), links = all.match(URLS) || [];
+  const link = links.find(ytId) || links[0] || '', id = ytId(link);
+  const clean = t => t.replace(/^\(\d+\)\s*/, '').replace(/^Watch\s+["“](.+)["”]\s+on YouTube$/i, '$1').replace(/^YouTube\s*で「(.+)」を(見る|視聴).*$/, '$1').replace(/^「(.+)」を\s*YouTube\s*で(見る|視聴).*$/, '$1')
+    .replace(/\s+-\s+YouTube$/i, '').replace(/\s*[|｜\-–—]\s*(本の要約サイト\s*)?(flier|フライヤー).*$/i, '').trim();
+  const name = all.replace(URLS, '\n').split('\n').map(x => clean(x.trim())).find(x => x && !/^(YouTube|Watch on YouTube|YouTube\s*で(見る|視聴する?))$/i.test(x)) || '';
+  let host = ''; try { host = new URL(link).hostname.replace(/^www\./, ''); } catch {}
+  return { id, title: name.slice(0, 200), url: id ? 'https://www.youtube.com/watch?v=' + id : link, source: id || /(^|\.)youtu(\.be|be\.com)$/.test(host) ? 'YouTube' : /(^|\.)flierinc\.com$/.test(host) ? 'フライヤー' : host };
+}
+function receive(params) {
+  const s = parseShare(params.get('s_title'), params.get('s_text'), params.get('s_url')), to = h => history.replaceState(null, '', location.pathname + '#' + h);
+  if (!s.title && !s.url) { to('today'); return () => toast('共有された内容を読み取れませんでした', null, 5000); }
+  const same = s.url && entries.find(e => s.id ? ytId(e.url) === s.id : e.url === s.url);
+  if (same) { to((same.points.length ? 'book-' : 'ai-') + encodeURIComponent(same.id)); return () => toast('この動画・ページはもう本棚にあります', null, 4000); }
+  const n = { id: genId(), title: s.title || (s.id ? pendingTitle(s.id) : `${s.source || '共有'}のページ`), genre: '', author: '', source: s.source, url: s.url, points: [], date: today() };
+  entries.unshift(n); persist(); to('ai-' + encodeURIComponent(n.id));
+  return () => toast('本棚に残しました。気づきはあとでも入れられます', ['取り消す', () => { entries = entries.filter(x => x.id !== n.id); delete drafts[n.id]; flush(); persist(); depth = 0; if (route().id === n.id) swap('today'); else draw(); }], 9000);
+}
+/* 題名が届かなかった動画と、チャンネル名を YouTube に聞く。圏外なら次に開いたときにまた聞く */
+async function fillTitle(id) {
+  let j; const v = ytId((book(id) || {}).url); if (!v) return;
+  try { const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + v)); if (!r.ok) return; j = await r.json(); } catch { return; }
+  const e = book(id), t = str(j.title).trim(); if (!e || !t) return;
+  const was = e.title, d = drafts[id], wasAuthor = e.author; if (isPending(e)) e.title = t; if (!e.author) e.author = str(j.author_name).trim();
+  if (was === e.title && wasAuthor === e.author) return;
+  if (d) { if (d.title === was) d.title = e.title; if (d.author === wasAuthor) d.author = e.author; flush(); }
+  persist(); const r = route();
+  if (['ai', 'edit'].includes(r.v)) { if (r.id !== id) return; $('.bar h1').textContent = e.title; if (r.v === 'ai') $('#ptext').value = prompt(e); else for (const k of ['title', 'author']) $('#m-' + k).value = drafts[id][k]; } // 入力中の欄は描き直さない
+  else if (r.v !== 'today' || !revealed) draw();
+}
 
 /* ---- 部品 ---- */
 const I = {
@@ -450,21 +491,23 @@ function viewEdit(e) {
 }
 
 function viewAi(e) {
-  return frame(bar(esc(e.title), 1), `<div class="wrap"><section class="step"><h2>1. 質問をコピーして、AIに貼る</h2><button type="button" class="btn" id="copy" data-a="copy">質問をコピー</button><textarea id="ptext" readonly hidden aria-label="AIへの質問">${esc(prompt(e))}</textarea></section>
+  return frame(bar(esc(e.title), 1), `<div class="wrap"><section class="step"><h2>1. 質問をコピーして、${ytId(e.url) ? 'Gemini' : 'AI'}に貼る</h2>${ytId(e.url) ? '<p class="soft" style="margin-bottom:10px">動画の内容を読めるAIに聞きます。</p>' : ''}<button type="button" class="btn" id="copy" data-a="copy">質問をコピー</button><textarea id="ptext" readonly hidden aria-label="AIへの質問">${esc(prompt(e))}</textarea>${ytId(e.url) ? '<a class="btn line" style="margin-top:10px;text-decoration:none" href="https://gemini.google.com/app" target="_blank" rel="noopener">Geminiを開く</a>' : ''}</section>
     <section class="step"><h2>2. 返ってきた答えを貼る</h2><textarea id="ai" placeholder="ここに貼り付け" aria-label="AIの答え" style="max-height:220px">${esc(aiText)}</textarea></section><section class="step" id="prev" aria-live="polite">${aiPreview()}</section></div>`);
 }
 function aiPreview() {
   if (!aiText.trim()) return '';
   if (/次の形式で書き出して/.test(aiText)) return '<p class="err">貼り付けたのは質問の文です。AIから返ってきた答えを貼ってください。</p>';
   const l = parseAi(aiText);
-  if (!l.length) return /分からない|わからない/.test(aiText) && aiText.length < 80 ? '<p class="err">AIがこの本を知らないようです。著者を入れて聞き直すか、自分で書いてください。</p>' : '<p class="err">気づきを読み取れませんでした。「キーフレーズ:」と「解説:」がある答えを貼ってください。</p>';
+  if (!l.length) return /分からない|わからない/.test(aiText) && aiText.length < 80 ? '<p class="err">AIが内容を確認できなかったようです。別のAIに聞くか、自分で書いてください。</p>' : '<p class="err">気づきを読み取れませんでした。「キーフレーズ:」と「解説:」がある答えを貼ってください。</p>';
   const n = l.filter((_, i) => !aiOff.has(i)).length;
   return `<h2>3. 残すものを選ぶ</h2><ul class="rows prev">${l.map((p, i) => `<li><label><input type="checkbox" data-i="${i}" ${aiOff.has(i) ? '' : 'checked'}><span><b>${esc(p.phrase)}</b><small>${esc(p.detail)}</small></span></label></li>`).join('')}</ul><button type="button" class="btn" style="margin-top:16px" id="put" data-a="put" ${n ? '' : 'disabled'}>${n}件を入れる</button>`;
 }
 
 function viewPrefs() {
   const b = load(K.backup, null), del = load(K.deleted, null), diff = b ? entries.length - b.count : 0;
-  return frame(bar('設定', 1), `<div class="wrap">${del ? `<div class="sec"><h2>消した本を戻す</h2></div><p class="soft">最後に消した「${esc(del.title)}」を本棚に戻します。</p><button type="button" class="btn line" style="margin-top:12px" data-a="restore">元に戻す</button>` : ''}
+  const app = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const share = `<div class="sec"><h2>YouTubeから残す</h2></div><p>動画の「共有」を押して、アプリの一覧から「気づきノート」を選ぶと、本棚に入ります。</p>${app ? '' : `<p class="soft">先にアプリとしてインストールしてください。今までの記録はそのまま使えます。</p>${installer ? '<button type="button" class="btn" style="margin-top:12px" data-a="install">インストールする</button>' : '<p class="soft">Chromeの右上「︙」から「ホーム画面に追加」、「インストール」の順に選びます。</p>'}`}`;
+  return frame(bar('設定', 1), `<div class="wrap">${share}${del ? `<div class="sec"><h2>消した本を戻す</h2></div><p class="soft">最後に消した「${esc(del.title)}」を本棚に戻します。</p><button type="button" class="btn line" style="margin-top:12px" data-a="restore">元に戻す</button>` : ''}
     <div class="sec"><h2>バックアップ</h2></div><p>本 ${entries.length}冊・気づき ${allPoints().length}件</p><p class="soft">${b ? `前回は ${esc(b.date)}（${esc(b.count)}冊）${diff >= 5 ? `。そのあと${diff}冊増えています` : ''}` : 'まだ一度も取っていません'}。記録はこの端末のブラウザの中だけにあります。</p><button type="button" class="btn" style="margin-top:12px" data-a="export">ファイルに書き出す</button>
     <div class="sec"><h2>ファイルから戻す</h2></div><p class="soft">今ある本はそのまま残し、ない本だけを足します。</p><label class="btn line" style="margin-top:12px;color:var(--ink);cursor:pointer" for="file">ファイルを選ぶ</label><input type="file" id="file" accept="application/json,.json" style="position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0"></div>`, 'prefs');
 }
@@ -553,7 +596,9 @@ function saveEdit() {
 }
 
 /* ---- 操作 ---- */
-let skipClick = false;
+let skipClick = false, installer = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; if (route().v === 'prefs') draw(); });
+addEventListener('appinstalled', () => { installer = null; if (route().v === 'prefs') draw(); });
 const acts = {
   go: b => { const v = b.dataset.v; if (v !== route().h) go(v); else scrollTo(0, 0); }, back: () => back(), add: addSheet, closesheet: () => $('#sheet').close(),
   reveal: () => { revealed = true; draw(); $('.icard').classList.remove('enter'); }, ok: b => answer(b.dataset.id, true), again: b => answer(b.dataset.id, false), undo: unanswer,
@@ -572,6 +617,7 @@ const acts = {
   copy: async b => { const t = $('#ptext'); save(K.resume, { id: route().id, text: aiText, at: Date.now() }); try { await navigator.clipboard.writeText(t.value); b.textContent = 'コピーしました'; setTimeout(() => { if (b.isConnected) b.textContent = 'もう一度コピー'; }, 2500); } catch { t.hidden = false; t.focus(); t.select(); toast('下の文を選んでコピーしてください', null, 4000); } },
   put: () => { const e = book(route().id), l = parseAi(aiText).filter((_, i) => !aiOff.has(i)).map(p => ({ id: genId(), ...p })); e.points.push(...l); if (drafts[e.id]) draftOf(e).points.push(...l.map(p => ({ ...p }))); flush(); persist(); aiText = ''; drop(K.resume); back('book-' + encodeURIComponent(e.id)); toast(`${l.length}件の気づきを入れました`); },
   export: exportFile,
+  install: async () => { const p = installer; if (!p) return; installer = null; p.prompt(); const c = await p.userChoice.catch(() => null); if (c && c.outcome === 'accepted') toast('インストールしています。ホーム画面にアイコンが出るまで少し待ってください', null, 7000); if (route().v === 'prefs') draw(); },
 };
 document.addEventListener('click', e => { if (skipClick) { skipClick = false; e.preventDefault(); e.stopPropagation(); } }, true); // 長押しで指を離したときのクリックは使わない
 document.addEventListener('click', e => {
@@ -603,12 +649,14 @@ for (const n of ['pointerup', 'pointercancel']) addEventListener(n, unhold);
 document.addEventListener('contextmenu', e => { if (e.target.closest('.book')) e.preventDefault(); });
 
 /* 別の窓で変えたとき */
-addEventListener('storage', e => { if (e.key === K.entries && !['edit', 'ai'].includes(route().v)) { entries = readEntries(); draw(); } });
+addEventListener('storage', e => { if (e.key !== K.entries) return; entries = readEntries(); const r = route(); if (!['edit', 'ai'].includes(r.v) || !book(r.id)) draw(); /* 入力中は描き直さず、記録だけ新しくする */ });
 
 /* AIアプリから戻ったときに、続きの画面を出す */
+const shared = new URLSearchParams(location.search), told = ['s_title', 's_text', 's_url'].some(k => shared.has(k)) ? receive(shared) : null;
 const rs = load(K.resume, null);
 if (!location.hash && rs && book(rs.id) && Date.now() - rs.at < 36e5) { history.replaceState(null, '', '#ai-' + encodeURIComponent(rs.id)); }
-draw();
+draw(); if (told) told();
+entries.filter(e => isPending(e) || (told && e.id === route().id)).slice(0, 10).forEach(e => fillTitle(e.id));
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch {}
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) addEventListener('load', () => navigator.serviceWorker.register('service-worker.js').catch(() => {}));
 }
